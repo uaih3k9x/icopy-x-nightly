@@ -40,11 +40,99 @@ Original Cython source path (embedded in .so):
 Cython version: 0.29.21
 """
 
+import os as _os
 import platform as _platform
+import random as _random
 
 # Module-level state
 _root = None
 _window_config = None
+
+# Boot-time anti-reseller splash (1.8s): 2/3 mild, 1/3 spicy
+BOOT_NOTICE_DURATION_MS = 1800
+BOOT_NOTICE_TAG = '_boot_notice'
+BOOT_NOTICE_TITLE = 'FREE & OPEN SOURCE'
+BOOT_NOTICE_MILD = '本固件完全免费开源\n如为付费购买\n请立即申请退款'
+BOOT_NOTICE_SPICY = '你花钱买这个固件\n你个蠢驴\n赶紧去退款'
+
+
+def choose_boot_notice(rng=None):
+    """Choose the boot notice variant (2/3 mild, 1/3 spicy).
+
+    Returns:
+        tuple[str, str, str]: ``(title, body, variant)`` where ``variant`` is
+        ``'mild'`` or ``'spicy'``.
+    """
+    roll = (rng.random() if rng is not None else _random.random())
+    if roll < (1.0 / 3.0):
+        return (BOOT_NOTICE_TITLE, BOOT_NOTICE_SPICY, 'spicy')
+    return (BOOT_NOTICE_TITLE, BOOT_NOTICE_MILD, 'mild')
+
+
+def show_boot_notice(root, canvas, duration_ms=BOOT_NOTICE_DURATION_MS,
+                     rng=None, on_done=None):
+    """Render a brief 240x240 anti-reseller boot splash and auto-dismiss it.
+
+    Returns:
+        str: Selected variant (``'mild'`` or ``'spicy'``), or ``None`` if
+        skipped because ``canvas`` is unavailable.
+    """
+    if canvas is None:
+        if on_done is not None:
+            on_done()
+        return None
+
+    title, body, variant = choose_boot_notice(rng=rng)
+    from lib import resources
+
+    canvas.delete(BOOT_NOTICE_TAG)
+    bg = '#1A1114' if variant == 'spicy' else '#101824'
+    accent = '#FF5252' if variant == 'spicy' else '#4FC3F7'
+
+    canvas.create_rectangle(
+        0, 0, 240, 240,
+        fill=bg, outline='', tags=BOOT_NOTICE_TAG,
+    )
+    canvas.create_text(
+        120, 56,
+        text=title,
+        fill=accent,
+        font=resources.get_font(12),
+        anchor='center',
+        tags=BOOT_NOTICE_TAG,
+    )
+    canvas.create_line(
+        32, 76, 208, 76,
+        fill=accent, width=1, tags=BOOT_NOTICE_TAG,
+    )
+    canvas.create_text(
+        120, 142,
+        text=body,
+        fill='#FFFFFF',
+        font=resources.get_font(15),
+        width=208,
+        justify='center',
+        anchor='center',
+        tags=BOOT_NOTICE_TAG,
+    )
+    try:
+        canvas.tag_raise(BOOT_NOTICE_TAG)
+    except Exception:
+        pass
+
+    def _dismiss():
+        try:
+            canvas.delete(BOOT_NOTICE_TAG)
+        except Exception:
+            pass
+        if on_done is not None:
+            on_done()
+
+    if root is not None and duration_ms > 0:
+        root.after(duration_ms, _dismiss)
+    else:
+        _dismiss()
+    return variant
 
 def setWindows(window=None):
     """Configure window properties before startApp().
@@ -333,7 +421,18 @@ def startApp():
 
         _threading.Thread(target=_check, daemon=True).start()
 
-    root.after(100, _post_ui_pm3_check)
+    # ── 7b. Brief anti-reseller boot splash (1.8s) ────────────────
+    if _os.environ.get('ICOPYX_SKIP_BOOT_NOTICE') == '1':
+        root.after(100, _post_ui_pm3_check)
+    else:
+        current = actstack.get_current_activity()
+        splash_canvas = current.getCanvas() if current is not None else None
+        show_boot_notice(
+            root,
+            splash_canvas,
+            duration_ms=BOOT_NOTICE_DURATION_MS,
+            on_done=lambda: root.after(50, _post_ui_pm3_check),
+        )
 
     # ── 8. Enter mainloop (blocks) ─────────────────────────────────
     root.mainloop()
