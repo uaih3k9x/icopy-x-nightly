@@ -1,211 +1,262 @@
-# iCopy-X Open
-An Open-Source version of the iCopy-X RFID Cloner device.
+# uaih3k9x's iCopy-X Experimental Toolkit
 
-## What this is:
+> **注意：这是一个激进、经常变化、面向测试的个人实验分支。**
+>
+> 这里不是上游稳定版，也不是给普通用户无脑安装的 release。这个仓库会放我正在验证的
+> iCopy-X 插件、中文界面、更新器修复、USB SSH 恢复、dump/diff 工具、模拟器测试、
+> 诊断功能，以及其他还没有完全稳定的改动。
+>
+> 请默认认为 `nightly` 会坏、会变、会需要重刷。真实设备测试前，优先使用 no-flash 包。
 
- - Usable: A **complete** rebuild of the iCopy-X device. All device functions are included.
- - Jailbroken: Installable without needing to build individual IPKs
- - Up-to-date: Runs __latest iceman firmware__
- - Flexible: Complete plugin system + Simplified JSON-based UI system
+## English Summary
 
-## What this is not:
+This is an aggressive experimental fork of the open-source iCopy-X rebuild.
+It carries unfinished device fixes, plugins, diagnostics, USB SSH recovery,
+Chinese UI work, emulator tooling, and dump/diff experiments.
 
- - It's not built on the original author's IP. All code written from scratch.
- - It's (Probably not) Bug-Free. This was a massive task. Despite thousands of UI, Functional and Regression tests, there's going to be gaps.
- - It's not useable commercially. This software cannot be used in a commercial context. See LICENCE for more information.
+Use it at your own risk. Prefer no-flash builds unless you know exactly why you
+need to flash the Proxmark module. When a change becomes stable enough on real
+hardware, I will try to split it into reviewable patches for upstream.
 
-## What's new?
- - Full access to everything!
- - Plugin architecture - allows for building UI apps that interact with the proxmark or linux sub-system just from JSON. Also allows a "full-screen" mode for running other binaries (ie DOOM)
- - Screen mirroring: Allows the screen to be streamed to a device via USB. Can't be used at the same time as PC-Mode: Disable / Enable in settings.
- - [ICS Decoder](ICSDecoder.md): Support for an external USB credential decoder accessory.
- - Audio Off now applies to application sound playback.
+The original upstream README content is preserved in
+[docs/UPSTREAM_README.md](docs/UPSTREAM_README.md).
 
-# Installation
-There are **two flavours** to choose from: "No Flash" and "Flash".
+## Branches
 
- - **"No Flash"**: Full open-source system, but leaves your iCopy-X's proxmark module untouched. You can easily move back and forth between factory/vanilla middleware. However, you will be limited to circa ~2022 proxmark client + firmware.
- - **"Flash"**: Full open-source system, running latest iceman firmware + client. You'll be prompted to flash after you install the IPK. Flashing **does not touch the bootloader** - you will NOT brick your device. Likewise, the iCopy-X has protections to recover from a soft-brick.
+This fork uses three long-lived branches:
 
-Installation is simple: 
+- `nightly`: default development branch. New fixes, plugins, recovery tools,
+  and UI experiments land here first.
+- `stable`: changes that have worked on real hardware and are suitable for
+  daily personal use.
+- `main`: conservative baseline for changes that spent time in `stable`.
 
- 0. Ensure that your device is up to date (1.0.90 - get it from here: https://icopyx.com/pages/update-your-icopy-x)
- 1. Download the IPK of your choice
- 2. Put your iCopy-X into PC-Mode
- 3. Delete ALL OTHER IPK files from the device
- 4. Transfer the IPK onto your device and close PC-Mode
- 5. Navigate to About > Update, and press [OK]
- 6. Device will restart
- 7. While restarting, the screen will flash and stay blank for up to 10 seconds. Don't panic!
+If you are testing new work from this fork, use `nightly`. If you want the
+least risky branch, use `main` or wait for a tagged build.
 
-If you're using the "flash" version, there will be some extra steps:
+## Current Focus
 
- 7. Device will restart and detect that you need to flash your device. Click OK.
- 8. Read the instructions: Make sure your device has charge, make sure it's plugged in, and then Start
- 9. After flashing, your device will restart.
- 10. While restarting, the screen will stay blank for up to 10 seconds. Don't panic!
+The current `nightly` branch is focused on device recovery, local testing, and
+dump inspection:
 
-## I've installed it - everything looks the same
+- `USB Ducky`: manually runs local DuckyScript payloads as a temporary USB HID
+  keyboard. Payloads are parsed and validated before the USB gadget is changed,
+  and the rescue USB network is restored after completion, cancel, or failure.
+- `Dump Diff`: compares the two newest logical dumps for a selected type,
+  ignores macOS AppleDouble sidecars, groups dump sidecar files by stem, and
+  selects the primary file per dump type.
+- `Dump Diff` sector viewer: shows 64-byte pages, highlights changed bytes,
+  supports A/B card switching, changed-page navigation, and an all-pages versus
+  changed-only toggle.
+- USB SSH bootstrap: exposes `usb0` on `192.168.7.2/24` and `169.254.7.2/16`,
+  with an on-device plugin for status, repair, restart, enable/disable, and
+  rollback.
+- Post-update USB SSH recovery: after IPK install, the restart path can try to
+  restore USB networking and SSH without a physical replug.
+- `Diag Dump`: saves USB, NCM, WLAN, IP, SSH, kernel-module, rescue-log, and
+  dmesg state; the on-device page shows the actionable PASS/WARN/FAIL summary.
+- PC-Mode USB gadget handoff: PC-Mode suspends the rescue USB network gadget
+  before loading ACM+Mass-Storage, then restores it afterward.
+- Plugin UI polish: scrollable plugin text wraps inside the softkey-safe area,
+  JSON list screens can mirror selected values, and plugin UI strings are
+  checked for English/Chinese drift.
+- Build metadata: local IPK builds stamp a build version and git hash; the
+  About page displays the build hash.
 
-The upgrade is designed to be seamless: visually and functionally.
-A good way to tell if the update worked is if your battery indicator is coloured, or if you see the "Plugins" option on the menu.
+Generated IPKs, raw images, screenshots, Wi-Fi passwords, and device diagnostic
+logs are local artifacts and should not be committed.
 
-## The Plugins don't do anything (useful).
+## Build
 
-The plugins are designed as examples for developers : how to use the JSON UI framework, how to send commands to the proxmark, how to chain screens, etc.
-Try DOOM for a "working" plugin.
+No-flash builds leave the Proxmark module firmware untouched and are the safer
+default for testing this fork:
 
-## Translating plugins
-
-Plugins are written in English. To show a plugin in another language, ship a translation pack next to it: `plugins/<name>/lang/<code>.json`, a flat JSON object mapping each English string the plugin shows to its translation. `<code>` matches a core language file in `data/lang/` (`fr`, `zh`, ...). Anything a pack does not cover falls back to the core pack (common labels such as "Back" or "Again" need no per-plugin entry) and then to English.
-
+```bash
+python tools/build_ipk.py \
+  --sn UNIVERSAL \
+  --no-flash \
+  --output ./icopy-x-nightly-no-flash.ipk
 ```
-python tools/plugin_i18n.py extract my_plugin          # writes lang/en.json: every string the plugin shows
-python tools/plugin_i18n.py fill my_plugin --lang fr   # scaffolds lang/fr.json with empty values to translate
-python tools/plugin_i18n.py check my_plugin            # verifies coverage and placeholders
+
+Flash builds update the Proxmark firmware and should only be used when you are
+intentionally testing the flash path:
+
+```bash
+python tools/build_ipk.py \
+  --sn UNIVERSAL \
+  --output ./icopy-x-nightly-flash.ipk
 ```
 
- - Keys are the exact English text from `manifest.json` (`name`), `ui.json` and the literals handed to `host.set_var()`, `host.show_toast()` and `host.set_progress()`. Keep `{placeholders}` and `%s` markers verbatim in the translation; text is translated before they are filled in.
- - A string built at runtime must go through `self.host.tr('template %s') % value`, so the template can be looked up before formatting.
- - The bundled plugins ship French and Chinese packs; `tools/plugin_i18n.py check --require` is the CI contract that keeps them complete.
+## Install
 
-## Companion PM3 Clients (for PC-Mode)
+Manual install path:
 
-When your iCopy-X is in "PC-Mode", you can connect to your iCopy-X's Proxmark module directly from your computer.
-Each release contains multi-platform binaries, compiled to match your device's version:
- - `clients-noflash.zip` : Contains windows, linux and macos clients for the "factory firmware" / "no flash" version
- - `clients-flash.zip` : Contains windows, linux and macos clients for the latest iceman / "flash" version.
+1. Make sure the device is on the official `1.0.90` base firmware.
+2. Build or download one IPK.
+3. Put the iCopy-X into PC-Mode.
+4. Remove other root-level `.ipk` files from the mounted USB storage.
+5. Copy the new IPK to the device storage.
+6. Close PC-Mode.
+7. Open `About > Update` on the device and press `OK`.
+8. Wait for the restart. A blank screen for several seconds during restart is
+   expected.
 
-### Using the companion client
+SSH deployment helper:
 
-1. Download the matching `clients-[flash|noflash].zip` for your IPK variant
-2. Extract to a folder on your computer
-3. Put your iCopy-X into PC-Mode
-4. Connect via USB
-5. Run: `proxmark3 /dev/ttyACM0` (Linux/macOS) or `proxmark3.exe COMx` (Windows)
-Adjust `ttyACM0` and `COMx` according to the real port assigned to your iCopy-X.
+```bash
+./tools/deploy_ipk_ssh.sh 192.168.7.2
+```
 
-## Screen Mirroring?
+The helper copies the newest generated IPK to `/mnt/upan`, removes old
+root-level IPKs, avoids macOS AppleDouble sidecars, and uses a short SSH
+ControlPath that works on macOS.
 
-1) On your device, go to "Settings" and enable "Screen Mirror"
-2) Reboot your iCopy-X (__important__)
+## USB SSH
 
-On your computer:
-1) Grab the `tools/screen_mirror/` tool from the repository.
-2) Run: `python -m pip install -r requirements.txt`
-3) Then: `python mirror_client.py`
+When the bootstrap is present and enabled, the common connection targets are:
 
-And everything should work.
+```bash
+ssh root@192.168.7.2
+ssh root@169.254.7.2
+```
 
-# Technical Bits
+The on-device `USB SSH` plugin can show status, restart the helper, repair the
+installed files, enable/disable the service, and roll back the bootstrap.
 
-## Why
-The last official iCopy-X update was in 2022. Without updates, for many users the device is an expensive paperweight.
-Open-Sourcing the device gives new life to a very capable, well-made portable RFID tool.
+## USB Ducky
 
-## How
+`Plugins > USB Ducky` browses local payload files from:
 
-Over 350 hours of work. A 48-core, 96GB RAM QEMU testing environment.
+```text
+/mnt/upan/ducky/
+```
 
-The project was actually multiple projects in one, each one as complex and time-consuming as the other.
+Supported payload extensions are `.txt`, `.duck`, and `.ducky`. Directories
+are shown before payload files, and can be used to group payloads by host,
+workflow, or test type.
 
- - Reliable jailbreak + proof of concept
- - Mapping & Testing: Building exhaustive testing for every function, every logic branch down to the leaf
- - Replacing the UI layer, iterating against tests until complete
- - Building the middleware, iterating against tests until complete
- - Adding support for iceman fork (requires stable upgrade + flash mechanisms)
- - Rebuilding middleware to match iceman fork (or specifically, a compatibility layer)
+Minimal smoke-test payload:
 
-### Great, but how?
+```text
+REM Simple USB Ducky smoke test
+DELAY 1000
+STRING hello icopy
+ENTER
+```
 
-After multiple PoCs, attempts, and failed iterations, the winning strategy was TDD - test driven design.
+Payloads may also request writable Ducky storage:
 
-Despite its enormous complexity, the iCopy-X has a very well defined inputs and outputs - which is the core of TDD.
+```text
+ATTACKMODE HID STORAGE
+DELAY 1000
+STRING hello icopy
+ENTER
+```
 
-Based on the UI and possible proxmark outcomes, the entire logic tree was derived.
+Storage mode exposes only the dedicated FAT32 image, never the full
+`/mnt/upan` partition. New or reformatted loot images are 64 MiB FAT32
+volumes labelled `ICOPYLOOT`, which keeps the cluster count above the FAT32
+minimum expected by stricter hosts such as macOS. The image and local
+management paths are:
 
-The iCopy-X was mocked entirely in QEMU, and exhaustive "flow" tests were built against every function. The branches were triggered by building thousands of
-mocked RFID fixtures that would trigger Proxmark behavior.
+```text
+/mnt/upan/.icopy_ducky_storage.img
+/mnt/upan/ducky_storage/
+/mnt/upan/.icopy_ducky_storage_mount/
+/mnt/upan/ducky_storage_backups/slot1.img
+/mnt/upan/ducky_storage_backups/slot2.img
+/mnt/upan/ducky_storage_backups/slot3.img
+```
 
-Once the tests were functional, the UI layer was built and tested against the emulated flows.
+`/mnt/upan/ducky_storage/` is the PC-Mode staging folder: files copied there
+are synced into the FAT32 image before preview, backup, or HID+Storage export.
+The image itself is mounted locally at the hidden
+`/mnt/upan/.icopy_ducky_storage_mount/` path when the plugin needs direct image
+access. `Loot Storage` in the payload browser can preview the image, sync the
+staging folder, mount/unmount the image locally, format it as FAT32, and back
+up or restore the three fixed image slots from secondary slot menus. When a
+HID+Storage payload is running, the image is exposed read-write to the host and
+remains online until `Stop` is pressed; eject it on the host before stopping to
+reduce FAT dirty-state risk.
 
-When the UI was functional, the middleware was built, flow by flow.
+Older 32 MiB test images may be valid enough for Linux but can fail to
+automount on macOS because they fall below the FAT32 cluster-count minimum. Use
+`Loot Storage` -> `Format image` once after upgrading if the host does not mount
+the loot drive automatically.
 
-When all flows were passing tests, real-device testing began, with thousands of traces being taken to replace the mocked behavior and confirm real behavior.
+Controls:
 
-This process was then repeated across all phases: prototyping, "no flash", and finally "flash" versions.
+- `UP` / `DOWN`: select a payload.
+- `LEFT` / `RIGHT`: previous or next browser page.
+- `M2` / `OK`: open a folder, open `Loot Storage`, confirm a payload, or run
+  the confirmed payload.
+- `ALL`: refresh the payload list; on the confirm screen, validate only without
+  switching USB mode.
+- `M1`: return to the parent folder, back, or cancel. At the root folder it
+  exits the plugin.
+- `PWR`: global exit; while running, requests cancellation.
 
-The Github CI/CD pipelines and tooling evolved along the way to allow anyone to be able to compile without needing to build an environment locally.
+Operational notes:
 
-## Who?
+- Open a text field on the host before running a payload.
+- The first supported DuckyScript slice is intentionally small: `REM`,
+  `REM_BLOCK`, `DELAY`, `DEFAULT_DELAY`, `STRING`, `STRINGLN`, `REPEAT`,
+  `ATTACKMODE HID`, `ATTACKMODE HID STORAGE`, common single keys, and modifier
+  combos such as `GUI r`, `ALT F4`, and `CTRL ALT DELETE`.
+- Text output uses a US keyboard layout and currently rejects non-ASCII
+  characters during validation.
+- Running a payload temporarily stops USB SSH because the device controller can
+  only bind one USB gadget at a time. The plugin tries to restore USB SSH when
+  it finishes.
 
-https://github.com/quantum-x from https://www.lab401.com
+## Dump Diff Controls
 
-## I flashed my device and I don't like it and I want to go back to vanilla...
+`Plugins > Dump Diff` compares the newest two logical dumps in the selected
+dump directory. Common types are listed first: Mifare Classic, Ultralight/NTAG,
+EM410x, HID Prox, T5577, ISO15693, iClass, and Felica.
 
-### Via the UI
-Add a factory pm3 firmware image (found in an original .IPK archive:  `res/firmware/pm3/fullimage.elf`) inside the `res/firmware/pm3` folder of a "flash". Copy to your device, install and flash. Then, install the "noflash.ipk" on your device. __or__
+Viewer controls:
 
-### Via SSH
-1) Connect to your device via SSH (You'll need USB-C Ethernet connector/hub): login: root/fa
-2) Transfer the factory pm3 firmware image (found in an original .IPK archive:  `res/firmware/pm3/fullimage.elf`) to the icopy-x.
-3) `systemctl stop icopy`
-4) `/home/pi/ipk_app_main/pm3/proxmark3 /dev/ttyACM0 --flash --force --image /path/to/fullimage.elf`
-5) Reboot your device, install "noflash.ipk"
+- `OK`: toggle A/B card view.
+- `LEFT` / `RIGHT`: previous or next 64-byte page.
+- `UP` / `DOWN`: previous or next changed page.
+- `M2`: next changed page.
+- `ALL`: toggle all pages versus changed-only mode.
+- `M1`: back to the text result page.
+- `PWR`: global exit.
 
-### Via PC-Mode
-1) Place your iCopy-X in PC-Mode
-2) Use the latest proxmark3 client to flash your device: proxmark3 /dev/ttyACM0 --flash --force --image fullimage.elf
+Color convention:
 
-## Does this solve the "Boot Timeout" problem?
-Not directly. "Boot Timeout" means that the GD32 (Microcontroller, that controls that hardware) hasn't received the signal to handoff the screen to the linux device / UI. There are multiple things that can cause this - but the fasted solution is: reflash the microSD card.
+- B/new view highlights changed bytes in green.
+- A/old view highlights changed bytes in red.
+- Missing bytes are shown as `--`.
 
-Please see the following page for more information, and factory images to reflash your microSD!
-https://lab401.com/blogs/academy/icopy-xs-fixing-the-boot-timeout-problem
+## Local Quality Gate
 
-Once your device is reflashed and booting, you can apply the Open Source IPKs.
+Useful focused checks before committing:
 
-## Known issues
+```bash
+python tools/lint_plugin.py --all
+python tools/lint_i18n.py --lang zh
+PYTHONPATH=src:. pytest \
+  tests/ui/test_plugin_activity.py \
+  tests/ui/plugins/test_dump_diff_plugin.py \
+  tests/ui/plugins/test_usb_ducky_plugin.py \
+  tests/lib/test_dump_diff.py
+python tools/build_ipk.py --sn UNIVERSAL --no-flash --output /tmp/icopy-x-quality-no-flash.ipk
+```
 
-- Only tested on the iCopy-XS - other versions __probably__ will work with the no-flash version.
-- External Auto-Hardnested UI tool: Out of scope, marked as non-critical
-- On iceman firmware, issues with specific chipsets. These weren't detected by the module - it's a PM3 issue (or a problem with our testing fixtures)
-  - GproxII
-  - NexWatch
-  - IDTek
-  - Noralsy
-  - Original iCopy-X Gen1a tags appear to be undetectable. __This is not a bug!__ Curiously, for some reason - the device's read range is enhanced on iceman's release. You may need to have a gap of up to 2cm above the device for stable reading! Anything closer over saturates the reader/tag.
-- "Flash" version is built directly from the latest tagged release of the iceman repo. If an update changes command syntax or responses, this will break functionality on the iCopy-X device. Our goal was to get the device running on latest iceman. There's a full CI/CD build pipeline, allowing you to mix and match your own proxmark versions. However keeping the iCopy-X's compatibility layer mapped to changes in the iceman repo is up to the community.
-- The large legacy "Flow Tests" inventory still needs case-by-case rehabilitation. Current PRs are gated by maintained host tests and exact-package QEMU critical flows for both firmware profiles; those do not imply the entire legacy inventory passes. See [validation boundaries](docs/HOST_TESTS.md) and [QEMU CI](docs/QEMU_CI.md).
-- **ICS Decoder**: See [accessory requirements and limitations](ICSDecoder.md#compatibility-and-limitations).
+The GitHub Actions quality gate is intentionally lightweight. It checks Python
+syntax, plugin structure, translation coverage, a stable UI/unit subset,
+whitespace, and a no-flash package build. Real hardware validation still needs
+to happen locally.
 
-## Disclaimer
+## Upstream Context
 
-There are multiple hardware revisions of the iCopy-X.
-Testing was performed against the first revision, but should work on all revisions.
+This repository is based on the Lab401/quantum-x open-source iCopy-X rebuild.
+The original README is kept in
+[docs/UPSTREAM_README.md](docs/UPSTREAM_README.md) for installation background,
+project history, and upstream caveats.
 
-For current development, see [contributor checks and review policy](CONTRIBUTING.md),
-[maintainer physical testing](docs/PHYSICAL_TESTING.md), and the
-[validated release pipeline](docs/RELEASE_PIPELINE.md). Physical hardware and
-accessory coverage is recorded separately from host/QEMU results.
-
-## Wait! There's a .so file! You said there's no closed source!
-This is the jailbreak - the vanilla firmware requires a valid `version.so` to process an IPK.
-
-# What's next
-
-The goal of this project was to open-source the iCopy-X. The future maintenance is beyond the scope of the original project, but we hope that the community will appreciate the value of this project and keep it alive!
-
-Some suggestions would be:
-
-  - Integrate 4+ years of iceman repo functions, tag types and progress into the UI
-  - Integrate new magic cards
-  - Add support for additional LF/HF card types
-
-# Licence
-
-This code is distributed under PolyForm Noncommercial License 1.0.0.
-Why this licence? When we'd discussed open-source with the original manufacturers they had concerns about cloning. Out of respect for the genuinely incredible hard work that they put into the iCopy-X - we do not want to be an avenue for cloners.
-
-This code is intended for pentesters and RFID enthusiasts. It is intended to open a closed device to progress and provoke community evolution - not for profit.
-If you plan on selling the code, selling an SD card with the code, or embedding the code or its derivatives in a device and selling the device: this is NOT permitted.
+License terms remain PolyForm Noncommercial License 1.0.0. See
+[LICENSE.md](LICENSE.md) for the full text.
