@@ -1,0 +1,20 @@
+{
+  "/mnt/upan/backups": "/mnt/upan/backups",
+  "Backing Up": "Backing Up",
+  "Backup Cancelled": "Backup Cancelled",
+  "Backup Done": "Backup Done",
+  "Backup Error": "Backup Error",
+  "Backup boot/rootfs": "Backup boot/rootfs",
+  "Backup cancelled.\nPartial .part file removed.\nCheck /mnt/upan/backups/rootfs.": "Backup cancelled.\nPartial .part file removed.\nCheck /mnt/upan/backups/rootfs.",
+  "Backup complete": "Backup complete",
+  "Confirm Backup": "Confirm Backup",
+  "Data partition skipped.": "Data partition skipped.",
+  "Do not remove storage.": "Do not remove storage.",
+  "Keep USB power on.": "Keep USB power on.",
+  "Needs about 3.3GB.": "Needs about 3.3GB.",
+  "PWR aborts backup.": "PWR aborts backup.",
+  "Preparing backup...": "Preparing backup...",
+  "RootFS Backup": "RootFS备份",
+  "Saves p1, p2, p3 to": "Saves p1, p2, p3 to",
+  "_comment": "_comment"
+}

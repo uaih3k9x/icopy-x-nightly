@@ -1,0 +1,39 @@
+# Put a copy of this file at /mnt/upan/wifi.conf on the device.
+# Do not commit real Wi-Fi passwords.
+#
+# This legacy single-network file is still useful for boot rescue fallback.
+# For the WiFi Manager plugin's remembered network list, create:
+#
+#   /mnt/upan/wifi/profiles.conf
+#
+# Example profiles.conf:
+#
+# [home]
+# ssid=HomeWiFi
+# psk=HomePassword
+# driver=wext
+#
+# [phone]
+# ssid=iPhone Hotspot
+# psk=PhonePassword
+#
+# [open-lab]
+# ssid=OpenLab
+# key_mgmt=NONE
+#
+# Minimal WPA/WPA2 config:
+ssid=YourWiFiName
+psk=YourWiFiPassword
+driver=wext
+
+# Optional. Leave driver blank for auto-detect, but for RTL8188EU / r8188eu
+# wext is usually the safest backend.
+
+# Optional. Use this if multiple wireless adapters are present.
+# iface=wlx085700b4efc9
+
+# Optional. Use for hidden SSIDs.
+# hidden=1
+
+# Optional. Open network, no password:
+# key_mgmt=NONE

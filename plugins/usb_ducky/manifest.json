@@ -1,0 +1,15 @@
+{
+    "name": "USB Ducky",
+    "version": "1.0.0",
+    "author": "uaih3k9x",
+    "description": "Run local DuckyScript payloads as a USB HID keyboard",
+    "i18n": {
+        "zh": {
+            "name": "USB Ducky",
+            "description": "以 USB HID 键盘执行本地 DuckyScript payload"
+        }
+    },
+    "entry_class": "UsbDuckyActivity",
+    "permissions": ["shell", "filesystem"],
+    "order": 35
+}

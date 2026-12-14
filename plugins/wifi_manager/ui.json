@@ -1,0 +1,147 @@
+{
+    "plugin": true,
+    "name": "WiFi Manager",
+    "version": "1.0.0",
+    "i18n": {
+        "zh": {
+            "strings": {
+                "WiFi Manager": "WiFi管理",
+                "WiFi Profiles": "WiFi列表",
+                "Scan": "扫描",
+                "Status": "状态",
+                "Back": "返回",
+                "Connect": "连接",
+                "WiFi Scan": "WiFi扫描",
+                "WiFi Connected": "WiFi已连接",
+                "Off": "断开",
+                "WiFi Off": "WiFi已关闭",
+                "WiFi Error": "WiFi错误",
+                "Retry": "重试"
+            }
+        }
+    },
+    "initial_state": "idle",
+    "states": {
+        "idle": {
+            "on_enter": "call:refresh_profiles",
+            "screen": {
+                "title": "WiFi Profiles",
+                "content": {
+                    "type": "text",
+                    "lines": [
+                        {"text": "{profiles_lines}", "size": "normal"},
+                        {"text": ""},
+                        {"text": "{status_short}", "size": "normal"}
+                    ],
+                    "scrollable": true
+                },
+                "buttons": {"left": "Back", "right": "Connect"},
+                "keys": {
+                    "UP": "call:profile_up",
+                    "DOWN": "call:profile_down",
+                    "LEFT": "run:do_status",
+                    "RIGHT": "run:do_scan",
+                    "OK": "run:do_connect",
+                    "M1": "finish",
+                    "M2": "run:do_connect"
+                }
+            },
+            "transitions": {
+                "on_result.status==scan_done": "scan",
+                "on_result.status==connected": "connected",
+                "on_result.status==error": "error",
+                "on_error": "error"
+            }
+        },
+        "scan": {
+            "screen": {
+                "title": "WiFi Scan",
+                "content": {
+                    "type": "text",
+                    "lines": [
+                        {"text": "{scan_lines}", "size": "normal"}
+                    ],
+                    "scrollable": true
+                },
+                "buttons": {"left": "Back", "right": "Connect"},
+                "keys": {
+                    "OK": "run:do_scan",
+                    "M1": "set_state:idle",
+                    "M2": "run:do_connect"
+                }
+            },
+            "transitions": {
+                "on_result.status==scan_done": "scan",
+                "on_result.status==connected": "connected",
+                "on_result.status==error": "error",
+                "on_error": "error"
+            }
+        },
+        "connected": {
+            "screen": {
+                "title": "WiFi Connected",
+                "content": {
+                    "type": "text",
+                    "lines": [
+                        {"text": "{connect_lines}", "size": "normal"}
+                    ],
+                    "scrollable": true
+                },
+                "buttons": {"left": "Back", "right": "Off"},
+                "keys": {
+                    "OK": "run:do_status",
+                    "M1": "set_state:idle",
+                    "M2": "run:do_disconnect"
+                }
+            },
+            "transitions": {
+                "on_result.status==connected": "connected",
+                "on_result.status==disconnected": "disconnected",
+                "on_result.status==error": "error",
+                "on_error": "error"
+            }
+        },
+        "disconnected": {
+            "screen": {
+                "title": "WiFi Off",
+                "content": {
+                    "type": "text",
+                    "lines": [
+                        {"text": "{disconnect_lines}", "size": "normal"}
+                    ],
+                    "scrollable": true
+                },
+                "buttons": {"left": "Back", "right": "Connect"},
+                "keys": {
+                    "OK": "run:do_scan",
+                    "M1": "set_state:idle",
+                    "M2": "run:do_connect"
+                }
+            },
+            "transitions": {
+                "on_result.status==scan_done": "scan",
+                "on_result.status==connected": "connected",
+                "on_result.status==error": "error",
+                "on_error": "error"
+            }
+        },
+        "error": {
+            "screen": {
+                "title": "WiFi Error",
+                "content": {
+                    "type": "text",
+                    "lines": [
+                        {"text": "{error_msg}", "size": "normal"}
+                    ],
+                    "scrollable": true
+                },
+                "buttons": {"left": "Back", "right": "Retry"},
+                "keys": {
+                    "OK": "set_state:idle",
+                    "M1": "set_state:idle",
+                    "M2": "set_state:idle"
+                }
+            }
+        }
+    }
+}

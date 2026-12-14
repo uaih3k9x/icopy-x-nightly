@@ -1,0 +1,9 @@
+{
+  "Diag Dump": "诊断导出",
+  "Dump diagnostics to USB.": "Dump diagnostics to USB.",
+  "Full dmesg and USB tree go to file.": "Full dmesg and USB tree go to file.",
+  "Press OK to collect.": "Press OK to collect.",
+  "Press OK to retry.": "Press OK to retry.",
+  "Shows NCM/IP/USB self-check first.": "Shows NCM/IP/USB self-check first.",
+  "_comment": "_comment"
+}
