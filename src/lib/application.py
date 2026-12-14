@@ -48,8 +48,9 @@ import random as _random
 _root = None
 _window_config = None
 
-# Boot-time anti-reseller splash (1.8s): 2/3 mild, 1/3 spicy
+# Boot-time anti-reseller splash (1.8s): 90% mild, 10% spicy
 BOOT_NOTICE_DURATION_MS = 1800
+BOOT_NOTICE_SPICY_PROBABILITY = 0.1
 BOOT_NOTICE_TAG = '_boot_notice'
 BOOT_NOTICE_TITLE = 'FREE & OPEN SOURCE'
 BOOT_NOTICE_MILD = '本固件完全免费开源\n如为付费购买\n请立即申请退款'
@@ -57,14 +58,14 @@ BOOT_NOTICE_SPICY = '你花钱买这个固件\n你个蠢驴\n赶紧去退款'
 
 
 def choose_boot_notice(rng=None):
-    """Choose the boot notice variant (2/3 mild, 1/3 spicy).
+    """Choose the boot notice variant (90% mild, 10% spicy).
 
     Returns:
         tuple[str, str, str]: ``(title, body, variant)`` where ``variant`` is
         ``'mild'`` or ``'spicy'``.
     """
     roll = (rng.random() if rng is not None else _random.random())
-    if roll < (1.0 / 3.0):
+    if roll < BOOT_NOTICE_SPICY_PROBABILITY:
         return (BOOT_NOTICE_TITLE, BOOT_NOTICE_SPICY, 'spicy')
     return (BOOT_NOTICE_TITLE, BOOT_NOTICE_MILD, 'mild')
 

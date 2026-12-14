@@ -22,16 +22,16 @@ class _FakeRoot:
         return len(self.scheduled)
 
 
-def test_choose_boot_notice_boundary_two_thirds_mild_one_third_spicy():
+def test_choose_boot_notice_boundary_ninety_ten():
     title_s, body_s, var_s = application.choose_boot_notice(_FixedRng(0.0))
     assert title_s == application.BOOT_NOTICE_TITLE
     assert body_s == application.BOOT_NOTICE_SPICY
     assert var_s == 'spicy'
 
-    _, _, var_s2 = application.choose_boot_notice(_FixedRng(0.333))
+    _, _, var_s2 = application.choose_boot_notice(_FixedRng(0.099))
     assert var_s2 == 'spicy'
 
-    title_m, body_m, var_m = application.choose_boot_notice(_FixedRng(0.334))
+    title_m, body_m, var_m = application.choose_boot_notice(_FixedRng(0.1))
     assert title_m == application.BOOT_NOTICE_TITLE
     assert body_m == application.BOOT_NOTICE_MILD
     assert var_m == 'mild'
@@ -46,9 +46,9 @@ def test_choose_boot_notice_distribution():
     for _ in range(3000):
         _, _, variant = application.choose_boot_notice(rng)
         counts[variant] += 1
-    # Expected ~2000 mild (2/3) and ~1000 spicy (1/3)
-    assert 1850 <= counts['mild'] <= 2150
-    assert 850 <= counts['spicy'] <= 1150
+    # Expected ~2700 mild (90%) and ~300 spicy (10%)
+    assert 2580 <= counts['mild'] <= 2820
+    assert 180 <= counts['spicy'] <= 420
 
 
 def test_show_boot_notice_renders_and_auto_dismisses(canvas):
@@ -59,7 +59,7 @@ def test_show_boot_notice_renders_and_auto_dismisses(canvas):
         root,
         canvas,
         duration_ms=1800,
-        rng=_FixedRng(0.1),
+        rng=_FixedRng(0.05),
         on_done=lambda: done.append(True),
     )
 

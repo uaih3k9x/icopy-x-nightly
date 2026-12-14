@@ -735,3 +735,68 @@ jobs:
             release-manifest.json
           if-no-files-found: error
           retention-days: 14
+
+  publish-fork-release:
+    name: Publish Fork GitHub Release
+    needs: [resolve-pm3-tag, release-assets]
+    if: startsWith(github.ref, 'refs/tags/v') && github.repository != 'lab-401/icopy-x'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      PM3_TAG: ${{ needs.resolve-pm3-tag.outputs.pm3_tag }}
+    steps:
+      - name: Download release candidate
+        uses: actions/download-artifact@v8
+        with:
+          name: release-candidate
+
+      - name: Generate fork release notes
+        run: |
+          sha_noflash=$(sha256sum icopy-x-noflash.ipk | awk '{print $1}')
+          sha_flash=$(sha256sum icopy-x-flash.ipk | awk '{print $1}')
+          sha_clients_noflash=$(sha256sum clients-noflash.zip | awk '{print $1}')
+          sha_clients_flash=$(sha256sum clients-flash.zip | awk '{print $1}')
+          cat <<EOF > release-notes.md
+          ## iCopy-X Experimental Fork ${{ github.ref_name }} (Upstream v1.1.8 Base)
+
+          > **本固件完全免费开源（PolyForm Noncommercial 1.0.0），严禁任何形式的收费代刷或商业倒卖。**
+          > **This firmware is free & open source under PolyForm Noncommercial 1.0.0. If you paid for it, demand a refund.**
+
+          这是 uaih3k9x 基于上游 **Lab401/quantum-x v1.1.8** 迁移构建的个人实验发行版，不是官方主线发布。
+
+          ### 推荐安装步骤
+
+          1. 确认设备已处于可正常启动、PC-Mode 可用的官方 1.0.90 或开源主线状态。
+          2. **优先下载 `icopy-x-noflash.ipk`**（不刷写 Proxmark3 模块固件，最安全）。
+          3. 进入 PC-Mode，清理 U 盘根目录其它 `.ipk`，仅保留这一个安装包。
+          4. 退出 PC-Mode 后在 `About > Update` 按 `OK` 安装并等待自动重启。
+          5. 仅当你明确希望把 Proxmark3 固件升级到 RRG/Iceman ${{ env.PM3_TAG }} 时，才使用 `icopy-x-flash.ipk`。
+
+          ### 本版亮点
+
+          - **上游底座升级至 v1.1.8**：完整集成 ICS-Decoder、官方中文/法文多语言体系、`chameleon_dump`、`card_notes`、`mfc_recovery`、`manage_dictionaries`、主菜单持久化排序及 PM3 传输/取消稳定性重构。
+          - **USB 生命线架构**：集中式 UDC 仲裁器（`usb_manager.py`）、PC-Mode 与 USB SSH 救援网络自动交接、更新后免拔线 SSH 恢复。
+          - **6 个 Fork 独有插件**：`USB Ducky`（HID + 64 MiB `ICOPYLOOT` 镜像）、`Dump Diff`（64 字节分页高亮对比）、`USB SSH`、`Sys Dump`、`WiFi Manager`（含顶栏 Wi-Fi 信号图标）、`Rootfs Backup`。
+          - **开机防倒卖提示**：开机短停 1.8 秒提示本固件完全免费开源（含 10% 彩蛋文案）。
+
+          ### Assets
+
+          | File | Use when | SHA256 |
+          |------|----------|--------|
+          | icopy-x-noflash.ipk | 推荐；保留当前 PM3 固件 | $sha_noflash |
+          | icopy-x-flash.ipk | 明确要更新 PM3 固件到 RRG/Iceman ${{ env.PM3_TAG }} 时使用 | $sha_flash |
+          | clients-noflash.zip | PC-Mode companion clients for noflash/factory PM3 | $sha_clients_noflash |
+          | clients-flash.zip | PC-Mode companion clients for RRG/Iceman ${{ env.PM3_TAG }} | $sha_clients_flash |
+          EOF
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            icopy-x-flash.ipk
+            icopy-x-noflash.ipk
+            clients-flash.zip
+            clients-noflash.zip
+            release-manifest.json
+          body_path: release-notes.md
