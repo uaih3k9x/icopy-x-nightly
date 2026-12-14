@@ -866,6 +866,7 @@ class AboutActivity(BaseActivity):
         # "Processing..." toast stays visible until data arrives.
         self._version_info = {
             'typ': '...', 'hw': '', 'hmi': '...', 'os': '...', 'pm': '...',
+            'build': '...',
         }
         self._show_page()
 
@@ -953,6 +954,11 @@ class AboutActivity(BaseActivity):
             info['sn'] = version.getSN()
         except Exception:
             info['sn'] = '?'
+        try:
+            import version
+            info['build'] = version.getBuildHash()
+        except Exception:
+            info['build'] = '?'
 
         self._version_info = info
 
@@ -991,6 +997,8 @@ class AboutActivity(BaseActivity):
             lines.append(resources.get_str('aboutline3').format(info.get('hmi', '?')))
             lines.append(resources.get_str('aboutline4').format(info.get('os', '?')))
             lines.append(resources.get_str('aboutline5').format(info.get('pm', '?')))
+            if info.get('build'):
+                lines.append('   BLD %s' % info['build'])
             lines.append('')
             page0_text = '\n'.join(lines)
             page1_text = (
@@ -1945,6 +1953,7 @@ class PCModeActivity(BaseActivity):
         self._btlv = None
         self._process_socat = None
         self._child_pid = None
+        self._usb_lease = None
         super().__init__(bundle)
 
     def onCreate(self, bundle):
@@ -2052,6 +2061,7 @@ class PCModeActivity(BaseActivity):
                 except Exception:
                     pass
             except Exception:
+                self._release_usb_lease(restore=True)
                 self._state = self.STATE_IDLE
                 root = actstack._root
                 if root is not None:
@@ -2119,45 +2129,39 @@ class PCModeActivity(BaseActivity):
           5. start_socat()                  -> both ttys are now char
                                                devices and free.
         """
-        import stat as _stat, os as _os, time as _time
+        import usb_manager
 
-        # 1. Kill PM3 subprocess so /dev/ttyACM0 is free for socat.
+        lease = usb_manager.acquire('pc-mode', owner='PCModeActivity')
+        self._usb_lease = lease
+
         try:
-            import executor
-            executor.startPM3Ctrl()
-        except Exception:
-            pass
+            old_acm_sig = usb_manager.dev_signature('/dev/ttyACM0')
 
-        # 2. Reset PM3 hardware (USB re-enumerate ttyACM0 cleanly).
-        try:
-            import hmi_driver
-            hmi_driver.presspm3()
-        except Exception:
-            pass
-
-        # 3. Install g_acm_ms (unmount upan first).
-        try:
-            import gadget_linux
-            gadget_linux.upan_and_serial()
-        except Exception:
-            pass
-
-        # 4. Wait for both endpoints to be real character devices.
-        #    Up to ~5s — matches typical USB re-enumeration + gadget bind.
-        def _is_chardev(p):
+            # 1. Kill PM3 subprocess so /dev/ttyACM0 is free for socat.
             try:
-                return _stat.S_ISCHR(_os.stat(p).st_mode)
+                import executor
+                ctl_result = executor.startPM3Ctrl()
             except Exception:
-                return False
+                ctl_result = ''
+            if 'OK' not in (ctl_result or ''):
+                raise RuntimeError('PC mode PM3 control channel not ready')
 
-        for _ in range(50):
-            if _is_chardev('/dev/ttyGS0') and _is_chardev('/dev/ttyACM0'):
-                break
-            _time.sleep(0.1)
+            # 2. Reset PM3 hardware (USB re-enumerate ttyACM0 cleanly).
+            try:
+                import hmi_driver
+                hmi_driver.presspm3()
+            except Exception:
+                pass
 
-        # 5. Bridge ttyGS0 <-> ttyACM0.
-        self.wait_for_pm3_online()
-        self.start_socat()
+            # 3-4. Install g_acm_ms and wait for stable ttyGS0/ttyACM0 endpoints.
+            lease.prepare_pc_mode_storage_serial(old_acm_sig=old_acm_sig)
+
+            # 5. Bridge ttyGS0 <-> ttyACM0.
+            self.wait_for_pm3_online()
+            self.start_socat()
+        except Exception:
+            self._release_usb_lease(restore=True)
+            raise
 
     def stopPCMode(self):
         """Stop PC mode: kill socat, gadget, restart PM3.
@@ -2172,11 +2176,14 @@ class PCModeActivity(BaseActivity):
         self.stop_socat()
         self.kill_child_processes()
 
-        try:
-            import gadget_linux
-            gadget_linux.kill_all_module()
-        except Exception:
-            pass
+        if self._usb_lease is not None:
+            self._usb_lease.cleanup_pc_mode(auto_remount=True)
+        else:
+            try:
+                import gadget_linux
+                gadget_linux.kill_all_module()
+            except Exception:
+                pass
 
         # Note: do NOT call hmi_driver.restartpm3() here.
         # executor.reworkPM3All() below already invokes restartpm3()
@@ -2191,6 +2198,33 @@ class PCModeActivity(BaseActivity):
             executor.reworkPM3All()
         except Exception:
             pass
+
+        self._release_usb_lease(restore=True)
+
+    def _release_usb_lease(self, restore=True):
+        """Release the runtime USB manager lease if PC mode acquired one."""
+        lease = self._usb_lease
+        self._usb_lease = None
+        if lease is None:
+            return
+        try:
+            lease.release(restore=restore)
+        except Exception:
+            logger.exception("Failed to release PC mode USB lease")
+
+    def _remove_stale_ttygs0(self):
+        """Remove stale regular /dev/ttyGS0 files created by failed socat."""
+        import os as _os, stat as _stat
+        try:
+            st = _os.lstat('/dev/ttyGS0')
+        except Exception:
+            return
+        if _stat.S_ISCHR(st.st_mode):
+            return
+        try:
+            _os.unlink('/dev/ttyGS0')
+        except Exception:
+            logger.exception("Failed to remove stale /dev/ttyGS0")
 
     def start_socat(self):
         """Start socat bridge: ttyGS0 <-> ttyACM0 (direct serial).

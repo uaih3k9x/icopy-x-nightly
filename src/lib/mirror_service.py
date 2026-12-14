@@ -75,6 +75,7 @@ class MirrorService:
         self._thread = None
         self._fd = None
         self._fb_fd = None
+        self._usb_lease = None
 
     def start(self):
         if self._running:
@@ -116,12 +117,32 @@ class MirrorService:
         return self._running
 
     def _load_gadget(self):
-        for mod in ('g_mass_storage', 'g_acm_ms', 'g_ether', 'g_serial'):
-            os.system('sudo modprobe -r %s 2>/dev/null' % mod)
-        os.system('sudo modprobe g_serial')
+        try:
+            import usb_manager
+            lease = usb_manager.acquire('mirror', owner='MirrorService')
+            lease.prepare_mirror_serial()
+            self._usb_lease = lease
+        except Exception:
+            self._release_usb_lease(restore=True)
+            raise
 
     def _unload_gadget(self):
-        os.system('sudo modprobe -r g_serial 2>/dev/null')
+        if self._usb_lease is not None:
+            try:
+                self._usb_lease.cleanup_device_mode(auto_remount=False)
+            except Exception as e:
+                log.error('USB mirror cleanup failed: %s', e)
+        self._release_usb_lease(restore=True)
+
+    def _release_usb_lease(self, restore=True):
+        lease = self._usb_lease
+        self._usb_lease = None
+        if lease is None:
+            return
+        try:
+            lease.release(restore=restore)
+        except Exception as e:
+            log.error('USB lease release failed: %s', e)
 
     def _serve_loop(self):
         while self._running:

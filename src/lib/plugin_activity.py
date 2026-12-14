@@ -66,7 +66,11 @@ from lib._constants import (
     SCREEN_W,
     BG_COLOR,
 )
-from lib.json_renderer import JsonRenderer
+from lib.json_renderer import (
+    JsonRenderer,
+    expand_text_rows,
+    text_scroll_page_size,
+)
 from lib import resources
 
 logger = logging.getLogger(__name__)
@@ -111,6 +115,7 @@ class PluginActivity(BaseActivity):
         self._screens = {}            # state_id -> state definition dict
         self._screen_stack = []       # internal screen stack for push/pop
         self._list_state = {}         # per-screen list state: screen_id -> {selected, scroll_offset}
+        self._text_scroll_state = {}  # per-screen text scroll offsets
         self._permissions = []
         self._entry_class = None
         self._bg_lock = threading.Lock()
@@ -280,6 +285,12 @@ class PluginActivity(BaseActivity):
         action = keys_map.get(key)
         if action is not None:
             self._execute_action(action, key=key)
+            return
+
+        if key == KEY_UP and self._handle_text_scroll(-1):
+            return
+        if key == KEY_DOWN and self._handle_text_scroll(1):
+            return
 
     # ------------------------------------------------------------------
     # Action dispatch
@@ -296,6 +307,7 @@ class PluginActivity(BaseActivity):
             pop             — pop the internal screen stack
             set_state:<id>  — transition to a new state
             run:<method>    — call method on plugin instance in bg thread
+            call:<method>   — call method on plugin instance synchronously
             input:delete    — clear the focused input cell
             input:charset   — cycle the input character set (text)
             input:clear     — clear the whole input value
@@ -360,6 +372,11 @@ class PluginActivity(BaseActivity):
             self._handle_run(method_name)
             return
 
+        if action_str.startswith('call:'):
+            method_name = action_str[5:]
+            self._handle_call(method_name)
+            return
+
         logger.warning("Unknown plugin action: %s", action_str)
 
     # ------------------------------------------------------------------
@@ -408,6 +425,7 @@ class PluginActivity(BaseActivity):
             return
 
         self._current_state_id = state_id
+        self._text_scroll_state[state_id] = 0
         self._render_current_screen()
         self._execute_on_enter(state_id)
 
@@ -458,6 +476,7 @@ class PluginActivity(BaseActivity):
 
         # Inject list state (selected index, scroll offset) into content
         screen = self._inject_list_state(screen)
+        screen = self._inject_text_scroll_state(screen)
 
         # Resolve title
         title = screen.get('title')
@@ -560,22 +579,121 @@ class PluginActivity(BaseActivity):
         """Inject persisted list selection/scroll into screen content.
 
         Returns a shallow copy of the screen with updated content if
-        the content type is 'list' and we have saved state for this
-        screen.
+        the content type is 'list'.  Plugins may also ask the host to
+        mirror the current item into state variables and to render
+        radio/check indicators from the selected row.
         """
         content = screen.get('content', {})
         if content.get('type') != 'list':
             return screen
 
         state_id = self._current_state_id
-        if state_id in self._list_state:
-            saved = self._list_state[state_id]
-            # Shallow copy screen and content to avoid mutating originals
-            screen = dict(screen)
-            content = dict(content)
-            content['selected'] = saved.get('selected', 0)
-            content['scroll_offset'] = saved.get('scroll_offset', 0)
-            screen['content'] = content
+        items = content.get('items', [])
+        page_size = self._list_page_size(content)
+        saved = self._list_state.get(state_id, {})
+
+        default_selected = self._list_index_value(content.get('selected', 0), 0)
+        selected = self._list_index_value(saved.get('selected', default_selected),
+                                          default_selected)
+        if items:
+            selected = max(0, min(selected, len(items) - 1))
+        else:
+            selected = 0
+
+        default_scroll = self._list_index_value(content.get('scroll_offset', 0), 0)
+        scroll_offset = self._list_index_value(saved.get('scroll_offset', default_scroll),
+                                               default_scroll)
+        max_offset = max(0, len(items) - page_size)
+        scroll_offset = max(0, min(scroll_offset, max_offset))
+        if items:
+            if selected < scroll_offset:
+                scroll_offset = selected
+            elif selected >= scroll_offset + page_size:
+                scroll_offset = selected - page_size + 1
+
+        self._list_state[state_id] = {
+            'selected': selected,
+            'scroll_offset': scroll_offset,
+        }
+        self._apply_list_selection_vars(content, selected)
+
+        # Shallow copy screen and content to avoid mutating originals.
+        screen = dict(screen)
+        content = dict(content)
+        content['selected'] = selected
+        content['scroll_offset'] = scroll_offset
+        if content.get('checked_by_selection'):
+            content['items'] = self._items_checked_by_selection(items, selected)
+        screen['content'] = content
+        return screen
+
+    def _list_page_size(self, content):
+        page_size = self._list_index_value(content.get('page_size', 5), 5)
+        return max(1, page_size)
+
+    def _list_index_value(self, value, default=0):
+        if isinstance(value, str):
+            resolver = self._renderer.resolve if self._renderer is not None else None
+            if resolver is not None:
+                value = resolver(value)
+        try:
+            return int(value)
+        except (TypeError, ValueError):
+            return default
+
+    def _items_checked_by_selection(self, items, selected):
+        result = []
+        for idx, item in enumerate(items):
+            if isinstance(item, dict):
+                item_copy = dict(item)
+                item_copy['checked'] = (idx == selected)
+                result.append(item_copy)
+            else:
+                result.append(item)
+        return result
+
+    def _apply_list_selection_vars(self, content, selected):
+        items = content.get('items', [])
+        if selected < 0 or selected >= len(items):
+            return
+        item = items[selected]
+        if not isinstance(item, dict):
+            return
+
+        updates = {}
+        value_var = content.get('selected_var')
+        if value_var:
+            value = item.get('value', item.get('label', ''))
+            updates[value_var] = value
+
+        label_var = content.get('selected_label_var')
+        if label_var:
+            updates[label_var] = self.tr(item.get('label', ''))
+
+        if updates:
+            self._state.update(updates)
+            if self._renderer is not None:
+                self._renderer.set_state(updates)
+
+    def _inject_text_scroll_state(self, screen):
+        """Inject persisted text scroll offset into scrollable text content."""
+        content = screen.get('content', {})
+        if content.get('type') != 'text' or not content.get('scrollable'):
+            return screen
+
+        state_id = self._current_state_id
+        page_size = self._text_page_size(content)
+        total_lines = self._text_line_count(content)
+        max_offset = max(0, total_lines - page_size)
+        offset = self._text_scroll_state.get(state_id, 0)
+        offset = max(0, min(offset, max_offset))
+        self._text_scroll_state[state_id] = offset
+
+        screen = dict(screen)
+        content = dict(content)
+        content['scroll_offset'] = offset
+        content.setdefault('page_size', page_size)
+        screen['content'] = content
         return screen
 
     def _show_screen_toast(self, toast_def):
@@ -618,13 +736,13 @@ class PluginActivity(BaseActivity):
         if not items:
             return
 
-        page_size = content.get('page_size', 5)
+        page_size = self._list_page_size(content)
         state_id = self._current_state_id
 
         # Get current list state
         saved = self._list_state.get(state_id, {'selected': 0, 'scroll_offset': 0})
-        selected = saved.get('selected', 0)
-        scroll_offset = saved.get('scroll_offset', 0)
+        selected = self._list_index_value(saved.get('selected', 0), 0)
+        scroll_offset = self._list_index_value(saved.get('scroll_offset', 0), 0)
 
         # Compute new selection
         new_selected = selected + n
@@ -640,6 +758,7 @@ class PluginActivity(BaseActivity):
             'selected': new_selected,
             'scroll_offset': scroll_offset,
         }
+        self._apply_list_selection_vars(content, new_selected)
 
         self._render_current_screen()
 
@@ -660,15 +779,61 @@ class PluginActivity(BaseActivity):
 
         state_id = self._current_state_id
         saved = self._list_state.get(state_id, {'selected': 0, 'scroll_offset': 0})
-        selected = saved.get('selected', 0)
+        selected = self._list_index_value(saved.get('selected', 0), 0)
 
         if selected < 0 or selected >= len(items):
             return
 
+        self._apply_list_selection_vars(content, selected)
         item = items[selected]
         action = item.get('action')
         if action:
             self._execute_action(action)
+
+    # ------------------------------------------------------------------
+    # Scrollable text handling
+    # ------------------------------------------------------------------
+
+    def _handle_text_scroll(self, n):
+        """Scroll output text when the current screen opts into it.
+
+        Explicit JSON key bindings still win; this is only used as the
+        default UP/DOWN behavior for ``content.scrollable: true`` text pages.
+        """
+        state_def = self._screens.get(self._current_state_id)
+        if state_def is None:
+            return False
+
+        screen = state_def.get('screen', state_def)
+        content = screen.get('content', {})
+        if content.get('type') != 'text' or not content.get('scrollable'):
+            return False
+
+        page_size = self._text_page_size(content)
+        total_lines = self._text_line_count(content)
+        max_offset = max(0, total_lines - page_size)
+        if max_offset <= 0:
+            return True
+
+        state_id = self._current_state_id
+        offset = self._text_scroll_state.get(state_id, 0)
+        new_offset = max(0, min(offset + n, max_offset))
+        if new_offset != offset:
+            self._text_scroll_state[state_id] = new_offset
+            self._render_current_screen()
+        return True
+
+    def _text_line_count(self, content):
+        """Return the number of visible text rows after wrapping."""
+        return len(self._expanded_text_lines(content))
+
+    def _expanded_text_lines(self, content):
+        resolver = self._renderer.resolve if self._renderer is not None else None
+        return expand_text_rows(content.get('lines', []), resolver)
+
+    def _text_page_size(self, content):
+        """Estimate how many normal text rows fit in the content area."""
+        return text_scroll_page_size(content)
 
     # ------------------------------------------------------------------
     # Screen stack (push/pop within plugin screens)
@@ -697,6 +862,39 @@ class PluginActivity(BaseActivity):
     # ------------------------------------------------------------------
     # Background task execution (run:<method>)
     # ------------------------------------------------------------------
+
+    def _handle_call(self, method_name):
+        """Call a plugin method synchronously on the UI thread.
+
+        This is intended for cheap UI-only actions such as custom canvas
+        drawing and view-local state changes.  Long-running work should
+        continue to use ``run:<method>``.
+        """
+        if self._plugin_instance is None:
+            logger.warning("No plugin instance for call:%s", method_name)
+            self._show_error_toast("Plugin has no entry class")
+            return
+
+        method = getattr(self._plugin_instance, method_name, None)
+        if method is None or not callable(method):
+            logger.warning("Plugin method not found: %s", method_name)
+            self._show_error_toast("Method not found: %s" % method_name)
+            return
+
+        try:
+            result = method()
+        except Exception as exc:
+            logger.error("Plugin call:%s error: %s",
+                         method_name, traceback.format_exc())
+            self._state['_error'] = str(exc)
+            self._check_transitions('on_error', error=exc)
+            return
+
+        if isinstance(result, dict):
+            self._state.update(result)
+            self._check_transitions_from_result(result)
+        elif result is not None:
+            self._state['_result'] = result
 
     def _handle_run(self, method_name):
         """Call a method on the plugin instance in a background thread.
